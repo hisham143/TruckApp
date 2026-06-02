@@ -1,0 +1,55 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: grub-reward-hub-db
+    environment:
+      POSTGRES_USER: grub_user
+      POSTGRES_PASSWORD: grub_password
+      POSTGRES_DB: grub_reward_hub
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grub_user -d grub_reward_hub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: grub-reward-hub-api
+    environment:
+      DATABASE_URL: postgresql://grub_user:grub_password@postgres:5432/grub_reward_hub
+      ENVIRONMENT: development
+      SECRET_KEY: dev-secret-key-change-in-production
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-test-key}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-test-secret}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: grub-reward-hub-frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+    command: npm run dev
+
+volumes:
+  postgres_data:
